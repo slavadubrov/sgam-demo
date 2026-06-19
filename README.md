@@ -1,7 +1,7 @@
 # Schema-Guided Agent Memory demo
 
 This is the companion demo for
-[Schema-Guided Agent Memory: Typed State for Long-Running Agents](https://slavadubrov.github.io/review/posts/2026-06-15-schema-guided-agent-memory/).
+[Schema-Guided Agent Memory: Typed State for Long-Running Agents](https://slavadubrov.github.io/blog/2026/06/20/schema-guided-agent-memory/).
 
 It shows the SGAM pattern without requiring an LLM, API key, Docker, GPU, or
 external database. The default path is deterministic so readers can always run

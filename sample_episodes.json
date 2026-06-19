@@ -1,0 +1,32 @@
+[
+  {
+    "episode_id": "e1",
+    "tenant_id": "acme",
+    "observed_at": "2026-06-01T09:00:00Z",
+    "text": "Mira prefers concise answers. She is renewing her passport and the deadline is 2026-07-15."
+  },
+  {
+    "episode_id": "e2",
+    "tenant_id": "acme",
+    "observed_at": "2026-06-03T10:00:00Z",
+    "text": "Mira says the passport office moved the deadline to 2026-06-30."
+  },
+  {
+    "episode_id": "e3",
+    "tenant_id": "acme",
+    "observed_at": "2026-06-04T11:00:00Z",
+    "text": "For the invoice parser project, Mira chose SQLite for the local prototype."
+  },
+  {
+    "episode_id": "e4",
+    "tenant_id": "acme",
+    "observed_at": "2026-06-04T12:00:00Z",
+    "text": "Extractor draft: Mira prefers email reminders, but the confidence score is 1.4."
+  },
+  {
+    "episode_id": "e5",
+    "tenant_id": "globex",
+    "observed_at": "2026-06-05T09:00:00Z",
+    "text": "Jon from Globex is renewing his passport and the deadline is 2026-09-20."
+  }
+]

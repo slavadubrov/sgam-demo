@@ -1,6 +1,3 @@
-# /// script
-# requires-python = ">=3.11"
-# ///
 """Article-compatible entrypoint for the SGAM demo."""
 
 import sys

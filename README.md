@@ -8,6 +8,23 @@ external database. The default path is deterministic so readers can always run
 the demo. There is also an optional LiteLLM extraction path for DeepSeek, OpenAI,
 Anthropic, Ollama, OpenAI-compatible endpoints, and other LiteLLM providers.
 
+## The running example: Mira
+
+The diagrams and sample data follow one user, **Mira**, so the abstract pattern
+stays concrete.
+
+> Imagine a long-running assistant serving a user named Mira. In one episode,
+> Mira says her passport deadline is July 15. Later, she corrects it to June 30.
+> A vector hit can find the old note. It cannot know, by itself, which deadline
+> is current. That is the difference between recall and memory.
+
+That correction is the thread running through this README:
+`mira.passport_deadline` starts at `2026-07-15` (episode `e1`), then a later
+episode (`e2`) supersedes it with `2026-06-30`. The supersession timeline and
+the read-path examples below are all built from those two episodes. The same
+sample stream adds a second tenant (Globex, user Jon) to show tenant isolation,
+and a malformed write to show the schema gate rejecting bad input.
+
 ## What readers should learn
 
 The article argues that vector notes and summaries are useful but insufficient
@@ -20,6 +37,36 @@ example:
 - newer facts supersede stale facts without deleting history;
 - reads are scoped by tenant, memory type, subject, attribute, and time;
 - point-in-time queries can answer what the system believed before an update.
+
+## How it fits together
+
+The whole demo is one small pipeline: free-form episodes go in on the left, and
+typed, queryable state comes out on the right. The diagram below is the map for
+everything that follows — each later section zooms into one stage.
+
+![End-to-end SGAM pipeline: episodes flow through a pluggable extractor and a schema gate into the memory ledger or the rejected-writes table, then out through typed read APIs](assets/pipeline-overview.svg)
+
+The pipeline has four moving parts, and each one exists to fix a specific
+failure mode of "just dump notes into a vector store":
+
+1. **Episodes (provenance).** Raw text is never thrown away. Every fact later
+   points back to the episode it came from, so the store stays auditable instead
+   of becoming a pile of ungrounded assertions.
+2. **Extractor (pluggable write boundary).** Episodes are turned into *candidate*
+   `MemoryFact`s. The backend is swappable — a deterministic regex extractor for
+   reproducible offline runs, or an LLM via LiteLLM for real text. Both emit the
+   exact same typed shape, which is the point: the rest of the system does not
+   care how a fact was proposed.
+3. **Schema gate (SGR-on-write).** No candidate enters durable storage until
+   `MemoryFact.validate()` accepts it. Garbage is diverted to an audit table
+   rather than silently stored.
+4. **Ledger + read APIs.** Accepted facts live in an append-only SQLite ledger
+   with validity intervals and provenance, and are read back through narrow,
+   typed queries instead of fuzzy similarity search.
+
+The two sections below open up the **write path** (how a fact earns its place)
+and the **read paths** (how state is queried back), because those are where the
+SGAM pattern earns its keep.
 
 ## 10-minute path
 
@@ -69,6 +116,67 @@ SGAM evaluation checks:
 All 6 checks passed.
 ```
 
+## The write path: how a fact earns its place
+
+Extraction is cheap and noisy; storage is durable and trusted. The write path is
+the boundary between the two. Every candidate fact runs the same gauntlet,
+regardless of whether a regex or an LLM proposed it.
+
+![Write path flowchart: each candidate fact is validated; valid facts close the previous active fact and insert a new active row, invalid facts are recorded in rejected_writes](assets/write-path.svg)
+
+Walking the diagram:
+
+- **`MemoryFact.validate()` is the gate.** It enforces the schema's invariants —
+  required fields are present, `memory_type` is one of the allowed types,
+  `schema_version` is supported, `confidence` is in `[0, 1]`, and `valid_from`
+  is a real RFC3339 timestamp. This is the *SGR-on-write* idea: a model (or a
+  regex) may *propose* anything, but only typed, well-formed state is allowed to
+  persist. In the demo, episode `e4` carries `confidence = 1.4`; the gate rejects
+  it and records the reason. Nothing malformed reaches the ledger.
+- **Rejections are kept, not dropped.** Failed candidates land in
+  `rejected_writes` with the original payload and the validation error. That
+  turns "the model hallucinated a bad write" into an auditable event you can
+  inspect, instead of a silent data-quality problem.
+- **Valid facts supersede, they do not overwrite.** Before inserting, the store
+  calls `close_previous_fact()`, which finds the current active fact for the same
+  `(tenant, memory_type, subject, attribute)` and stamps its `valid_to`. The new
+  fact is then inserted with `valid_to = null`, marking it active. History is
+  never deleted — it is closed.
+
+That last point is what makes the store *temporal*. Because old facts are closed
+rather than erased, the ledger records not just the current value but the entire
+sequence of beliefs and exactly when each one held:
+
+![Timeline of mira.passport_deadline: fact #1 (2026-07-15) is valid from 06-01 to 06-03, then superseded by fact #2 (2026-06-30); a point-in-time query at 06-02 returns the old value while a current query returns the new one](assets/temporal-supersession.svg)
+
+This is why the demo can answer two different questions about the same
+attribute. `current_fact()` returns the newest active value (`2026-06-30`), while
+`point_in_time_fact(at="2026-06-02")` reconstructs what the agent believed
+*before* the update (`2026-07-15`). A summary-based memory collapses these into
+one fuzzy blob; a typed ledger keeps them distinct and provable.
+
+## The read paths: structured queries over typed state
+
+Because facts are typed and time-stamped, reads are precise lookups, not
+similarity guesses. The store exposes three narrow read APIs, and every one of
+them is scoped by `tenant_id`.
+
+![Read paths: an agent queries the memory_facts ledger via current_fact, current_facts, and point_in_time_fact, all scoped by tenant_id](assets/read-paths.svg)
+
+- **`current_fact(subject, attribute)`** — the single active row for one
+  attribute (`valid_to is null`). Use it when you want "the answer right now".
+- **`current_facts(filters)`** — every active row matching a filter on tenant,
+  memory type, subject, or attribute. This is how the demo asks "give me only the
+  `project_decision`s for Acme" without scanning prose.
+- **`point_in_time_fact(at)`** — the row whose validity interval contains a given
+  timestamp (`valid_from ≤ at < valid_to`). This is the time-travel query from
+  the diagram above.
+
+The tenant scope is an invariant of the query itself, not a convention callers
+are trusted to follow: a lookup for a Globex subject inside the Acme tenant
+simply resolves to nothing. Multi-tenant isolation falls out of the schema for
+free.
+
 ## Optional LLM extraction
 
 The no-key path is the default because article demos should be reproducible in
@@ -114,8 +222,14 @@ DEEPSEEK_API_KEY=replace-with-your-key
 SGAM_LLM_API_KEY_ENV=DEEPSEEK_API_KEY
 ```
 
-The LLM path still writes through `MemoryFact.validate()`. The model proposes
-facts; the schema gate decides whether they are safe to persist.
+Two things keep the LLM path aligned with the deterministic one. First, the
+extraction prompt in `src/sgam_demo/llm.py` is itself *schema-guided*: it pins
+the subject/attribute naming rules and a controlled attribute vocabulary, so the
+model emits the same canonical facts (`mira.passport_deadline`, not
+`passport_renewal.deadline`) that the read paths and checks expect. Second, the
+LLM path still writes through `MemoryFact.validate()`. The model proposes facts;
+the prompt steers their shape, and the schema gate decides whether they are safe
+to persist.
 
 ## Files
 
@@ -129,6 +243,8 @@ facts; the schema gate decides whether they are safe to persist.
   rejected writes.
 - `src/sgam_demo/evaluation.py`: article-aligned checks.
 - `tests/test_sgam_demo.py`: focused regression tests for the SGAM behavior.
+- `assets/*.svg`: the pipeline, write-path, supersession, and read-path diagrams
+  used in this README.
 
 ## Concept-to-code map
 

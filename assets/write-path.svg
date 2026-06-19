@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 470" font-family="-apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="818" height="468" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="410" y="26" text-anchor="middle" font-size="13" font-weight="700" fill="#334155">Write path — the schema gate decides what becomes durable</text>
+
+  <!-- start -->
+  <rect x="30" y="200" width="180" height="58" rx="10" fill="#dbeafe" stroke="#3b82f6" stroke-width="2"/>
+  <text x="120" y="225" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1e3a8a">for each candidate</text>
+  <text x="120" y="244" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1e3a8a">MemoryFact</text>
+
+  <line x1="210" y1="229" x2="248" y2="229" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- decision diamond -->
+  <polygon points="330,179 408,229 330,279 252,229" fill="#fef3c7" stroke="#f59e0b" stroke-width="2"/>
+  <text x="330" y="224" text-anchor="middle" font-size="12" font-weight="600" fill="#92400e">validate()</text>
+  <text x="330" y="242" text-anchor="middle" font-size="12" font-weight="600" fill="#92400e">passes?</text>
+
+  <!-- validate checks note -->
+  <rect x="30" y="40" width="220" height="150" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="44" y="62" font-size="12" font-weight="700" fill="#334155">validate() rejects when:</text>
+  <text x="44" y="84" font-size="11" fill="#475569">• required field is missing</text>
+  <text x="44" y="104" font-size="11" fill="#475569">• memory_type is unknown</text>
+  <text x="44" y="124" font-size="11" fill="#475569">• schema_version ≠ 1</text>
+  <text x="44" y="144" font-size="11" fill="#475569">• confidence ∉ [0, 1]</text>
+  <text x="44" y="164" font-size="11" fill="#475569">• valid_from is not RFC3339</text>
+  <line x1="140" y1="190" x2="300" y2="205" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+  <!-- YES branch -->
+  <line x1="408" y1="229" x2="470" y2="206" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="420" y="200" font-size="11" font-weight="600" fill="#15803d">valid</text>
+
+  <rect x="470" y="172" width="240" height="56" rx="10" fill="#dcfce7" stroke="#22c55e" stroke-width="2"/>
+  <text x="590" y="195" text-anchor="middle" font-size="12.5" font-weight="600" fill="#166534">close_previous_fact()</text>
+  <text x="590" y="214" text-anchor="middle" font-size="10.5" fill="#15803d">set valid_to on the prior active fact</text>
+
+  <line x1="590" y1="228" x2="590" y2="256" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <rect x="470" y="258" width="240" height="58" rx="10" fill="#dcfce7" stroke="#22c55e" stroke-width="2"/>
+  <text x="590" y="282" text-anchor="middle" font-size="12.5" font-weight="600" fill="#166534">insert into memory_facts</text>
+  <text x="590" y="301" text-anchor="middle" font-size="10.5" fill="#15803d">valid_to = null  →  new active row</text>
+
+  <!-- NO branch -->
+  <line x1="330" y1="279" x2="330" y2="362" stroke="#475569" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="342" y="322" font-size="11" font-weight="600" fill="#b91c1c">invalid</text>
+
+  <rect x="210" y="364" width="240" height="58" rx="10" fill="#fee2e2" stroke="#ef4444" stroke-width="2"/>
+  <text x="330" y="388" text-anchor="middle" font-size="12.5" font-weight="600" fill="#991b1b">insert into rejected_writes</text>
+  <text x="330" y="407" text-anchor="middle" font-size="10.5" fill="#b91c1c">reason = the validation error</text>
+</svg>

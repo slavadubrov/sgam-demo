@@ -137,15 +137,17 @@ def _facts_from_json(payload: dict[str, Any], episode: Episode) -> list[MemoryFa
 
 
 SYSTEM_PROMPT = """
-You extract durable agent-memory facts from one episode.
+You extract durable agent-memory facts from one episode, following a fixed
+schema. The schema is what keeps extraction stable across episodes, so apply
+its naming rules exactly rather than inventing your own.
 
 Return strict json with this shape:
 {
   "facts": [
     {
       "tenant_id": "same tenant_id as the input episode unless explicitly different",
-      "subject": "lowercase entity or project id",
-      "attribute": "snake_case attribute name",
+      "subject": "the entity the fact is about (see rules)",
+      "attribute": "snake_case attribute name (see rules)",
       "value": "string value",
       "memory_type": "preference | task_state | project_decision",
       "valid_from": "same observed_at as the input episode unless explicitly different",
@@ -155,6 +157,30 @@ Return strict json with this shape:
     }
   ]
 }
+
+Naming rules:
+- subject is the entity the fact is ABOUT, never the activity. For a person,
+  use their lowercase first name (e.g. "mira", "jon"). For a project or system,
+  use its snake_case id (e.g. "invoice_parser").
+- attribute is a fully-qualified snake_case property of that subject. Include
+  the relevant noun in the attribute, not the subject. Use these canonical
+  attributes when they apply:
+    - passport_deadline  (a person's passport-renewal deadline)  -> task_state
+    - answer_style       (how a person likes answers worded)     -> preference
+    - reminder_channel   (how a person wants to be reminded)     -> preference
+    - local_store        (a project's local datastore choice)    -> project_decision
+
+Examples:
+- "Mira prefers concise answers." ->
+    subject="mira", attribute="answer_style", value="concise", memory_type="preference"
+- "Mira's passport deadline is 2026-07-15." ->
+    subject="mira", attribute="passport_deadline", value="2026-07-15", memory_type="task_state"
+- "Jon from Globex's passport deadline is 2026-09-20." ->
+    subject="jon", attribute="passport_deadline", value="2026-09-20", memory_type="task_state"
+- "For the invoice parser, Mira chose SQLite for the local store." ->
+    subject="invoice_parser", attribute="local_store", value="SQLite", memory_type="project_decision"
+- "Mira prefers email reminders." ->
+    subject="mira", attribute="reminder_channel", value="email", memory_type="preference"
 
 Extract only durable memory useful across future turns. Do not invent facts.
 For preferences, use memory_type preference. For deadlines or mutable task

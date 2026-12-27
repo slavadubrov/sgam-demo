@@ -10,6 +10,21 @@ from sgam_demo.env import load_env_file
 from sgam_demo.evaluation import build_store, run_checks
 from sgam_demo.llm import DEFAULT_MODEL, LLMConfig, LLMExtractor
 from sgam_demo.models import Episode, MemoryFact
+from sgam_demo.store import MemoryStore
+
+
+def test_reverse_order_keeps_current_fact():
+    _, episodes = build_store(DEFAULT_EPISODES_PATH)
+    store = MemoryStore.in_memory()
+    report = store.ingest([Episode(**item) for item in reversed(episodes[:2])])
+    assert report.rejected_facts == 1
+    current = store.current_fact(
+        tenant_id="acme",
+        subject="mira",
+        attribute="passport_deadline",
+        memory_type="task_state",
+    )
+    assert current["source_episode_id"] == "e2"
 
 
 def test_current_fact_supersedes_stale_note() -> None:

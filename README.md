@@ -3,6 +3,15 @@
 This is the companion demo for
 [Schema-Guided Agent Memory: Typed State for Long-Running Agents](https://slavadubrov.github.io/blog/2026/06/20/schema-guided-agent-memory/).
 
+![Decide which facts an agent may remember. Episodes, validation, memory.](assets/pipeline-overview.svg)
+
+With [uv](https://docs.astral.sh/uv/) and Make, run these commands from the repository root. Python 3.14 is the default.
+
+```sh
+make setup
+uv run --locked demo.py --eval
+```
+
 It shows the SGAM pattern without requiring an LLM, API key, Docker, GPU, or
 external database. The default path is deterministic so readers can always run
 the demo. There is also an optional LiteLLM extraction path for DeepSeek, OpenAI,
@@ -43,8 +52,6 @@ example:
 The whole demo is one small pipeline: free-form episodes go in on the left, and
 typed, queryable state comes out on the right. The diagram below is the map for
 everything that follows — each later section zooms into one stage.
-
-![End-to-end SGAM pipeline: episodes flow through a pluggable extractor and a schema gate into the memory ledger or the rejected-writes table, then out through typed read APIs](assets/pipeline-overview.svg)
 
 The pipeline has four moving parts, and each one exists to fix a specific
 failure mode of "just dump notes into a vector store":

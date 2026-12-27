@@ -6,7 +6,13 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from sgam_demo.extraction import Extractor, extract_candidate_facts
-from sgam_demo.models import Episode, IngestReport, MemoryFact, RejectedWrite
+from sgam_demo.models import (
+    Episode,
+    IngestReport,
+    MemoryFact,
+    RejectedWrite,
+    parse_timestamp,
+)
 
 
 class MemoryStore:
@@ -84,6 +90,7 @@ class MemoryStore:
             for fact in extractor(episode):
                 try:
                     fact.validate()
+                    self.insert_fact(fact)
                 except ValueError as exc:
                     self.reject_fact(
                         RejectedWrite(
@@ -96,7 +103,6 @@ class MemoryStore:
                     rejected += 1
                     continue
 
-                self.insert_fact(fact)
                 accepted += 1
 
         self.db.commit()
@@ -142,7 +148,7 @@ class MemoryStore:
     def close_previous_fact(self, fact: MemoryFact) -> int | None:
         row = self.db.execute(
             """
-            select fact_id
+            select fact_id, valid_from
             from memory_facts
             where tenant_id = ?
               and memory_type = ?
@@ -156,6 +162,9 @@ class MemoryStore:
         ).fetchone()
         if row is None:
             return None
+
+        if parse_timestamp(fact.valid_from) < parse_timestamp(row["valid_from"]):
+            raise ValueError("Fact predates the current fact")
 
         self.db.execute(
             "update memory_facts set valid_to = ? where fact_id = ?",

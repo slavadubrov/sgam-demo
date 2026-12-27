@@ -19,12 +19,14 @@ llm = [
 sgam-demo = "sgam_demo.cli:main"
 
 [dependency-groups]
-dev = [
+dev = ["pyrefly", "skylos",
     "pytest>=8.4.1",
     "ruff>=0.12.0",
 ]
 
 [tool.uv]
+cache-dir = ".uv-cache"
+exclude-newer = "7 days"
 package = true
 
 [tool.hatch.build.targets.wheel]

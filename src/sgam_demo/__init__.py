@@ -1,5 +1,1 @@
-"""Schema-guided agent memory demo package."""
-
-__all__ = ["__version__"]
-
-__version__ = "0.1.0"
+"""Agent memory in typed rows: a new fact closes the old one, and the history stays."""

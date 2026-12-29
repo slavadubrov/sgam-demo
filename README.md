@@ -98,3 +98,5 @@ The demo leaves out four things that a real agent needs: a rule for corrected mi
 ## Development
 
 `make check` runs Ruff, Pyrefly, Skylos and the tests, without a network. `make help` lists the other targets. The project supports Python 3.12 and later; 3.14 is the default.
+
+License: [MIT](LICENSE).

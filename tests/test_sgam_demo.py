@@ -1,222 +1,233 @@
-from __future__ import annotations
+"""The memory rules, the command line, and the model path with a fake model."""
 
 import json
+import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from sgam_demo.cli import DEFAULT_EPISODES_PATH, build_extractor, naive_text_search
-from sgam_demo.env import load_env_file
-from sgam_demo.evaluation import build_store, run_checks
-from sgam_demo.llm import DEFAULT_MODEL, LLMConfig, LLMExtractor
-from sgam_demo.models import Episode, MemoryFact
-from sgam_demo.store import MemoryStore
+from sgam_demo.cli import SAMPLE, main
+from sgam_demo.evaluation import DEADLINE, run_checks, text_search
+from sgam_demo.extraction import extract_candidates
+from sgam_demo.llm import PROMPT, llm_extractor
+from sgam_demo.models import Episode, MemoryFact, utc
+from sgam_demo.store import MemoryStore, load_episodes
 
 
-def test_reverse_order_keeps_current_fact():
-    _, episodes = build_store(DEFAULT_EPISODES_PATH)
-    store = MemoryStore.in_memory()
-    report = store.ingest([Episode(**item) for item in reversed(episodes[:2])])
-    assert report.rejected_facts == 1
-    current = store.current_fact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="passport_deadline",
-        memory_type="task_state",
-    )
-    assert current["source_episode_id"] == "e2"
+def message(day: str, episode_id: str = "e1", tenant_id: str = "acme") -> Episode:
+    return Episode(episode_id, tenant_id, utc(f"2026-{day}T09:00:00Z"), "text")
 
 
-def test_current_fact_supersedes_stale_note() -> None:
-    store, _ = build_store(DEFAULT_EPISODES_PATH)
-
-    active = store.current_fact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="passport_deadline",
-        memory_type="task_state",
-    )
-    earlier = store.point_in_time_fact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="passport_deadline",
-        memory_type="task_state",
-        at="2026-06-02T12:00:00Z",
-    )
-
-    assert active["value"] == "2026-06-30"
-    assert active["source_episode_id"] == "e2"
-    assert active["supersedes"] is not None
-    assert earlier["value"] == "2026-07-15"
+def deadline(value: str, **more: object) -> dict[str, object]:
+    return {"subject": "mira", "attribute": "passport_deadline", "value": value, **more}
 
 
-def test_naive_text_search_can_return_stale_episode() -> None:
-    _, episodes = build_store(DEFAULT_EPISODES_PATH)
-
-    stale = naive_text_search(episodes, "acme", "Mira passport deadline")
-
-    assert stale["episode_id"] == "e1"
-    assert "2026-07-15" in stale["text"]
+def remember(store: MemoryStore, day: str, value: str, episode_id: str) -> None:
+    store.ingest([message(day, episode_id)], lambda _: [deadline(value)])
 
 
-def test_validation_rejects_malformed_candidate() -> None:
-    store, _ = build_store(DEFAULT_EPISODES_PATH)
+def spans(store: MemoryStore) -> list[tuple[str, str, str | None]]:
+    return [
+        (row["value"], row["valid_from"][5:10], row["valid_to"] and row["valid_to"][5:10])
+        for row in store.history()
+    ]
 
-    rejected = store.rejected_writes(tenant_id="acme")
 
-    assert len(rejected) == 1
-    assert rejected[0]["source_episode_id"] == "e4"
-    assert "confidence must be between 0 and 1" in rejected[0]["reason"]
-    with pytest.raises(LookupError):
-        store.current_fact(
-            tenant_id="acme",
-            subject="mira",
-            attribute="reminder_channel",
-            memory_type="preference",
+def fake_model(answer: str, requests: list[dict] | None = None):
+    def completion(**request):
+        if requests is not None:
+            requests.append(request)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=answer))])
+
+    return completion
+
+
+def test_all_checks_pass_for_the_sample() -> None:
+    episodes = load_episodes(SAMPLE)
+    store = MemoryStore()
+    store.ingest(episodes)
+    results = run_checks(store, episodes, extract_candidates)
+    assert len(results) == 7
+    assert [sentence for sentence, passed in results if not passed] == []
+
+
+def test_checks_fail_when_the_extractor_finds_nothing() -> None:
+    episodes = load_episodes(SAMPLE)
+    store = MemoryStore()
+    store.ingest(episodes, lambda _: [])
+    passed = [sentence for sentence, ok in run_checks(store, episodes, lambda _: []) if ok]
+    assert passed == ["the messages give the same rows in reverse order"]
+
+
+def test_text_search_finds_both_deadlines() -> None:
+    counts = text_search(load_episodes(SAMPLE), "acme", "Mira passport deadline")
+    assert (counts["e1"], counts["e2"]) == (3, 3)
+    assert "e5" not in counts
+
+
+def test_late_message_gets_a_closed_row() -> None:
+    store = MemoryStore()
+    remember(store, "06-01", "2026-07-15", "e1")
+    remember(store, "06-03", "2026-06-30", "e2")
+    remember(store, "05-30", "2026-08-01", "e0")
+    remember(store, "06-02", "2026-07-20", "e1b")
+    assert spans(store) == [
+        ("2026-08-01", "05-30", "06-01"),
+        ("2026-07-15", "06-01", "06-02"),
+        ("2026-07-20", "06-02", "06-03"),
+        ("2026-06-30", "06-03", None),
+    ]
+    assert store.current_fact(**DEADLINE)["source_episode_id"] == "e2"
+
+
+def test_same_value_again_changes_nothing() -> None:
+    store = MemoryStore()
+    remember(store, "06-01", "2026-07-15", "e1")
+    remember(store, "06-03", "2026-07-15", "e2")
+    assert spans(store) == [("2026-07-15", "06-01", None)]
+
+
+def test_two_values_with_the_same_start_are_a_conflict() -> None:
+    store = MemoryStore()
+    remember(store, "06-01", "2026-07-15", "e1")
+    remember(store, "06-01", "2026-06-30", "e2")
+    assert spans(store) == [("2026-07-15", "06-01", None)]
+    assert "same time: 2026-07-15" in store.rejected_writes()[0]["reason"]
+
+
+def test_database_refuses_a_second_current_value() -> None:
+    store = MemoryStore()
+    remember(store, "06-01", "2026-07-15", "e1")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        store.db.execute(
+            """
+            insert into memory_facts (tenant_id, subject, attribute, value, memory_type,
+                                      valid_from, source_episode_id, confidence)
+            select tenant_id, subject, attribute, 'other', memory_type,
+                   '2026-06-09T00:00:00Z', source_episode_id, confidence
+            from memory_facts
+            """
         )
 
 
-def test_memory_type_filter_and_tenant_scope() -> None:
-    store, _ = build_store(DEFAULT_EPISODES_PATH)
+def test_memory_stays_in_a_file(tmp_path: Path) -> None:
+    path = tmp_path / "memory.db"
+    remember(MemoryStore(path), "06-01", "2026-07-15", "e1")
+    store = MemoryStore(path)
+    remember(store, "06-03", "2026-06-30", "e2")
+    assert store.current_fact(**DEADLINE)["value"] == "2026-06-30"
+    before = store.point_in_time_fact(**DEADLINE, at="2026-06-02T12:00:00Z")
+    assert before["value"] == "2026-07-15"
+    assert before["source_text"] == "text"
 
-    decisions = store.current_facts(tenant_id="acme", memory_type="project_decision")
-    globex = store.current_fact(
-        tenant_id="globex",
-        subject="jon",
-        attribute="passport_deadline",
-        memory_type="task_state",
-    )
 
-    assert [decision["subject"] for decision in decisions] == ["invoice_parser"]
-    assert decisions[0]["value"] == "SQLite"
-    assert globex["value"] == "2026-09-20"
+def test_times_with_other_zones_are_compared_as_utc() -> None:
+    store = MemoryStore()
+    candidate = deadline("2026-07-15", valid_from="2026-06-01T12:00:00+05:00")
+    store.ingest([message("06-05")], lambda _: [candidate])
+    assert store.history()[0]["valid_from"] == "2026-06-01T07:00:00Z"
+    assert store.point_in_time_fact(**DEADLINE, at="2026-06-01T08:00:00Z")
     with pytest.raises(LookupError):
-        store.current_fact(
-            tenant_id="acme",
-            subject="jon",
-            attribute="passport_deadline",
-            memory_type="task_state",
-        )
+        store.point_in_time_fact(**DEADLINE, at="2026-06-01T08:00:00+05:00")
 
 
-def test_article_aligned_evaluation_checks_pass() -> None:
-    checks = run_checks(Path(DEFAULT_EPISODES_PATH))
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        ({"subject": " "}, "subject is missing"),
+        ({"value": None}, "value is missing"),
+        ({"attribute": "passport_renewal_deadline"}, "unknown attribute"),
+        ({"confidence": "high"}, "confidence is not a number: 'high'"),
+        ({"confidence": 1.4}, "between 0 and 1, got 1.4"),
+        ({"valid_from": "2026-06-03"}, "time without a zone"),
+        ({"valid_from": "last week"}, "not a time"),
+    ],
+)
+def test_bad_candidate_is_rejected_with_a_reason(change: dict, reason: str) -> None:
+    store = MemoryStore()
+    store.ingest([message("06-01")], lambda _: [deadline("2026-07-15") | change])
+    [rejected] = store.rejected_writes()
+    assert reason in rejected["reason"]
+    assert json.loads(rejected["candidate_json"]) == deadline("2026-07-15") | change
+    assert store.history() == []
 
-    assert all(check.passed for check in checks)
-    assert {check.name for check in checks} == {
-        "schema validation",
-        "stale invalidation",
-        "temporal lookup",
-        "provenance grounding",
-        "tenant scope",
-        "memory-type filter",
+
+def test_candidate_cannot_choose_the_tenant_or_the_source() -> None:
+    other = {"tenant_id": "globex", "source_episode_id": "g1"}
+    fact = MemoryFact.from_candidate(deadline("2026-07-15", **other), message("06-01"))
+    assert (fact.tenant_id, fact.source_episode_id) == ("acme", "e1")
+
+
+def test_model_does_not_see_the_tenant() -> None:
+    requests: list[dict] = []
+    answer = json.dumps({"facts": [deadline("2026-07-15", confidence=0.9)]})
+    store = MemoryStore()
+    store.ingest([message("06-01")], llm_extractor(fake_model(answer, requests)))
+    assert store.current_fact(**DEADLINE)["confidence"] == 0.9
+    [request] = requests
+    assert json.loads(request["messages"][1]["content"]) == {
+        "sent_at": "2026-06-01T09:00:00Z",
+        "text": "text",
     }
 
 
-def test_memory_fact_validation_is_strict() -> None:
-    malformed = MemoryFact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="answer_style",
-        value="concise",
-        memory_type="preference",
-        valid_from="2026-06-01T09:00:00Z",
-        source_episode_id="e1",
-        confidence=1.1,
-    )
-
-    with pytest.raises(ValueError, match="confidence"):
-        malformed.validate()
+@pytest.mark.parametrize(
+    "answer", ["", "Sorry, no.", "[]", '{"facts": "none"}', '{"facts": ["x"]}']
+)
+def test_answer_without_facts_is_kept_and_the_run_goes_on(answer: str) -> None:
+    store = MemoryStore()
+    store.ingest([message("06-01"), message("06-02", "e2")], llm_extractor(fake_model(answer)))
+    assert [row["source_episode_id"] for row in store.rejected_writes()] == ["e1", "e2"]
+    assert json.loads(store.rejected_writes()[0]["candidate_json"]) == answer
 
 
-def test_env_loader_keeps_real_environment(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_prompt_has_no_answers_of_the_sample() -> None:
+    for word in ("mira", "jon", "globex", "sqlite", "concise", "2026", "invoice"):
+        assert word not in PROMPT.lower()
+
+
+def test_demo_prints_the_rows_and_the_reads(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([]) == 0
+    output = capsys.readouterr().out
+    assert "2026-07-15  2026-06-01  2026-06-03  e1" in output
+    assert "2026-06-30, from e2" in output
+    assert "no fact for acme: jon.passport_deadline" in output
+
+
+def test_demo_reads_your_own_messages(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "mine.json"
+    item = {
+        "episode_id": "m1",
+        "tenant_id": "home",
+        "observed_at": "2026-12-01T10:00:00+01:00",
+        "text": "Priya prefers short answers.",
+    }
+    path.write_text(json.dumps([item]))
+    assert main(["--episodes", str(path)]) == 0
+    assert "priya.answer_style" in capsys.readouterr().out
+    path.write_text(json.dumps([item, item]))
+    assert main(["--episodes", str(path)]) == 1
+    path.write_text(json.dumps([{"text": "no id"}]))
+    assert main(["--episodes", str(path)]) == 1
+    assert "message without episode_id, tenant_id, observed_at" in capsys.readouterr().err
+
+
+def test_failed_check_gives_exit_code_1(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    env_file = tmp_path / ".env"
-    env_file.write_text(
-        "\n".join(
-            [
-                "SGAM_LLM_MODEL=deepseek/deepseek-v4-flash",
-                "SGAM_LLM_API_KEY=file-key",
-                "export SGAM_LLM_TIMEOUT_SECONDS=5",
-            ]
-        )
-    )
-    monkeypatch.setenv("SGAM_LLM_API_KEY", "real-key")
-
-    load_env_file(env_file)
-
-    assert LLMConfig.from_env().api_key == "real-key"
-    assert LLMConfig.from_env().model == "deepseek/deepseek-v4-flash"
-    assert LLMConfig.from_env().timeout_seconds == 5.0
+    assert main(["--eval"]) == 0
+    monkeypatch.setattr("sgam_demo.cli.llm_extractor", lambda: lambda _: [])
+    assert main(["--eval", "--extractor", "llm"]) == 1
+    assert "1 of 7 checks passed" in capsys.readouterr().out
 
 
-def test_llm_config_defaults_to_deepseek(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SGAM_LLM_API_KEY", raising=False)
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
-    monkeypatch.setenv("SGAM_LLM_API_KEY_ENV", "CUSTOM_PROVIDER_KEY")
-    monkeypatch.setenv("CUSTOM_PROVIDER_KEY", "custom-key")
+def test_model_error_is_one_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def no_network(**_):
+        raise TimeoutError("no network")
 
-    config = LLMConfig.from_env()
-
-    assert config.api_key == "custom-key"
-    assert config.api_base is None
-    assert config.model == DEFAULT_MODEL
-
-
-def test_llm_extractor_uses_litellm_json_response() -> None:
-    captured: dict[str, object] = {}
-
-    def fake_completion(**kwargs: object) -> dict[str, object]:
-        captured.update(kwargs)
-        return {
-            "choices": [
-                {
-                    "message": {
-                        "content": json.dumps(
-                            {
-                                "facts": [
-                                    {
-                                        "subject": "mira",
-                                        "attribute": "answer_style",
-                                        "value": "concise",
-                                        "memory_type": "preference",
-                                        "confidence": 0.91,
-                                    }
-                                ]
-                            }
-                        )
-                    }
-                }
-            ]
-        }
-
-    episode = Episode(
-        episode_id="e1",
-        tenant_id="acme",
-        observed_at="2026-06-01T09:00:00Z",
-        text="Mira prefers concise answers.",
-    )
-    extractor = LLMExtractor(
-        LLMConfig(
-            api_key="test-key",
-            api_base="https://provider.example/v1",
-            model="openai/provider-model",
-        ),
-        completion_fn=fake_completion,
-    )
-
-    facts = extractor.extract(episode)
-
-    assert captured["model"] == "openai/provider-model"
-    assert captured["api_key"] == "test-key"
-    assert captured["api_base"] == "https://provider.example/v1"
-    assert captured["response_format"] == {"type": "json_object"}
-    assert facts[0].tenant_id == "acme"
-    assert facts[0].source_episode_id == "e1"
-    assert facts[0].confidence == 0.91
-
-
-def test_build_extractor_rejects_unknown_backend() -> None:
-    with pytest.raises(ValueError, match="extractor must"):
-        build_extractor("unknown")
+    monkeypatch.setattr("sgam_demo.cli.llm_extractor", lambda: llm_extractor(no_network))
+    assert main(["--extractor", "llm"]) == 1
+    assert "did not answer: no network" in capsys.readouterr().err

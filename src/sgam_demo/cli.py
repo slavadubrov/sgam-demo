@@ -1,159 +1,99 @@
-from __future__ import annotations
+"""Read messages into the memory, then print the rows and ask five questions."""
 
 import argparse
-import os
-import re
+import sqlite3
+import sys
 from pathlib import Path
 
-from sgam_demo.env import load_env_file
-from sgam_demo.evaluation import build_store, run_checks
-from sgam_demo.extraction import Extractor, extract_candidate_facts
-from sgam_demo.llm import LLMConfig, LLMExtractor
+from sgam_demo.evaluation import DEADLINE, JON, run_checks, text_search
+from sgam_demo.extraction import Extractor, extract_candidates
+from sgam_demo.llm import llm_extractor
+from sgam_demo.models import Episode
+from sgam_demo.store import MemoryStore, load_episodes
 
-ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_EPISODES_PATH = ROOT / "sample_episodes.json"
-DEFAULT_ENV_PATH = ROOT / ".env"
+SAMPLE = Path(__file__).resolve().parents[2] / "sample_episodes.json"
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Offline Schema-Guided Agent Memory walkthrough."
-    )
-    parser.add_argument(
-        "--episodes",
-        type=Path,
-        default=DEFAULT_EPISODES_PATH,
-        help="Path to the JSON episode stream.",
-    )
-    parser.add_argument(
-        "--eval",
-        action="store_true",
-        help="Run article-aligned SGAM checks instead of the walkthrough.",
-    )
+    parser = argparse.ArgumentParser(prog="demo.py", description=__doc__)
+    parser.add_argument("--episodes", type=Path, default=SAMPLE, help="your own messages (JSON)")
     parser.add_argument(
         "--extractor",
         choices=["deterministic", "llm"],
-        default=None,
-        help="Fact extractor backend. Defaults to SGAM_EXTRACTOR or deterministic.",
+        default="deterministic",
+        help="fixed patterns for the sample messages, or one model call for each message",
     )
     parser.add_argument(
-        "--env-file",
-        type=Path,
-        default=DEFAULT_ENV_PATH,
-        help="Optional .env file for LLM configuration.",
+        "--eval", action="store_true", help="check the memory with the sample messages"
     )
     args = parser.parse_args(argv)
-    load_env_file(args.env_file)
-    extractor_name = args.extractor or os.environ.get("SGAM_EXTRACTOR", "deterministic")
+    if args.eval and args.episodes != SAMPLE:
+        parser.error("--eval works only with the sample messages")
     try:
-        extractor = build_extractor(extractor_name)
-    except (RuntimeError, ValueError) as exc:
-        parser.error(str(exc))
-
-    if args.eval:
-        return run_evaluation(args.episodes, extractor=extractor)
-
-    run_walkthrough(args.episodes, extractor=extractor, extractor_name=extractor_name)
-    return 0
-
-
-def build_extractor(name: str) -> Extractor:
-    if name == "deterministic":
-        return extract_candidate_facts
-    if name == "llm":
-        return LLMExtractor(LLMConfig.from_env()).extract
-    raise ValueError("extractor must be 'deterministic' or 'llm'")
-
-
-def run_walkthrough(
-    episodes_path: Path,
-    *,
-    extractor: Extractor = extract_candidate_facts,
-    extractor_name: str = "deterministic",
-) -> None:
-    store, episodes = build_store(episodes_path, extractor=extractor)
-
-    stale = naive_text_search(episodes, "acme", "Mira passport deadline")
-    active = store.current_fact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="passport_deadline",
-        memory_type="task_state",
-    )
-    earlier = store.point_in_time_fact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="passport_deadline",
-        memory_type="task_state",
-        at="2026-06-02T12:00:00Z",
-    )
-    decisions = store.current_facts(tenant_id="acme", memory_type="project_decision")
-    rejected = store.rejected_writes(tenant_id="acme")
-
-    print(f"Extractor: {extractor_name}")
-    print()
-    print("Naive text memory:")
-    print(f"  returned episode: {stale['episode_id']} -> {stale['text']}")
-    print()
-    print("SGAM current state:")
-    print(f"  {answer_with_provenance(active)}")
-    print(f"  source text: {active['source_text']}")
-    print()
-    print("SGAM point-in-time state:")
-    print(f"  on 2026-06-02, mira.passport_deadline = {earlier['value']}")
-    print()
-    print("Typed read path:")
-    for decision in decisions:
-        print(f"  project_decision: {format_fact(decision)}")
-    print()
-    print("Malformed write handling:")
-    for rejection in rejected:
-        print(f"  rejected {rejection['source_episode_id']}: {rejection['reason']}")
-    print()
-    print(
-        "Smoke checks passed: schema validation, supersession, temporal lookup, "
-        "provenance, tenant scope, memory-type filtering."
-    )
-
-
-def run_evaluation(
-    episodes_path: Path,
-    extractor: Extractor = extract_candidate_facts,
-) -> int:
-    checks = run_checks(episodes_path, extractor=extractor)
-    print("SGAM evaluation checks:")
-    for check in checks:
-        status = "PASS" if check.passed else "FAIL"
-        print(f"  {status} {check.name}: {check.detail}")
-
-    failed = [check for check in checks if not check.passed]
-    if failed:
-        print(f"\n{len(failed)} check(s) failed.")
+        extractor = llm_extractor() if args.extractor == "llm" else extract_candidates
+        episodes = load_episodes(args.episodes)
+        store = MemoryStore()
+        store.ingest(episodes, extractor)
+        if args.eval:
+            return print_checks(store, episodes, extractor)
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
+        print(f"demo.py: {error}", file=sys.stderr)
         return 1
-
-    print(f"\nAll {len(checks)} checks passed.")
+    print_rows(store)
+    if args.episodes == SAMPLE:
+        print_reads(store, episodes)
     return 0
 
 
-def naive_text_search(
-    episodes: list[dict[str, str]], tenant_id: str, query: str
-) -> dict[str, str]:
-    terms = [term for term in re.split(r"\W+", query.lower()) if term]
-    candidates = [episode for episode in episodes if episode["tenant_id"] == tenant_id]
-    if not candidates:
-        raise LookupError(f"no episodes for tenant: {tenant_id}")
-    return max(
-        candidates,
-        key=lambda episode: sum(term in episode["text"].lower() for term in terms),
+def print_rows(store: MemoryStore) -> None:
+    print("Facts")
+    rows = [("tenant", "fact", "value", "from", "to", "source")]
+    for row in store.history():
+        fact = f"{row['subject']}.{row['attribute']}"
+        end = row["valid_to"][:10] if row["valid_to"] else "open"
+        start = row["valid_from"][:10]
+        rows.append((row["tenant_id"], fact, row["value"], start, end, row["source_episode_id"]))
+    _print_table(rows)
+    print("\nRejected writes")
+    for row in store.rejected_writes():
+        print(f"  {row['source_episode_id']}  {row['reason']}")
+        print(f"      {row['candidate_json']}")
+
+
+def print_reads(store: MemoryStore, episodes: list[Episode]) -> None:
+    query = "Mira passport deadline"
+    found = [f"{name} has {n} of 3" for name, n in text_search(episodes, "acme", query).items()]
+    now = store.current_fact(**DEADLINE)
+    before = store.point_in_time_fact(**DEADLINE, at="2026-06-02T12:00:00Z")
+    decisions = store.current_facts(tenant_id="acme", memory_type="project_decision")
+    names = [f"{row['subject']}.{row['attribute']} = {row['value']}" for row in decisions]
+    try:
+        other = store.current_fact(tenant_id="acme", **JON)["value"]
+    except LookupError as error:
+        other = str(error)
+    print("\nReads")
+    _print_table(
+        [
+            (f'text search "{query}"', "words found: " + ", ".join(found[:2])),
+            ("Mira's deadline now", f"{now['value']}, from {now['source_episode_id']}"),
+            ("Mira's deadline on June 2", f"{before['value']}, from {before['source_episode_id']}"),
+            ("project decisions of acme", ", ".join(names)),
+            ("Jon's deadline, asked by acme", other),
+        ]
     )
 
 
-def answer_with_provenance(row: object) -> str:
-    return (
-        f"{format_fact(row)} "
-        f"(valid_from={row['valid_from']}, source={row['source_episode_id']})"
-    )
+def print_checks(store: MemoryStore, episodes: list[Episode], extractor: Extractor) -> int:
+    results = run_checks(store, episodes, extractor)
+    for sentence, passed in results:
+        print(f"{'PASS' if passed else 'FAIL'}  {sentence}")
+    passed_count = sum(passed for _, passed in results)
+    print(f"\n{passed_count} of {len(results)} checks passed")
+    return 0 if passed_count == len(results) else 1
 
 
-def format_fact(row: object) -> str:
-    return f"{row['subject']}.{row['attribute']} = {row['value']}"
+def _print_table(rows: list[tuple[str, ...]]) -> None:
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+    for row in rows:
+        cells = (cell.ljust(width) for cell, width in zip(row, widths, strict=True))
+        print(("  " + "  ".join(cells)).rstrip())

@@ -1,144 +1,85 @@
-from __future__ import annotations
+"""Seven checks of the memory itself: which rows it stores and what each read returns."""
 
-from dataclasses import dataclass
-from pathlib import Path
+import re
+from collections.abc import Callable, Iterable
 
-from sgam_demo.extraction import Extractor, extract_candidate_facts
-from sgam_demo.store import MemoryStore, load_episodes
+from sgam_demo.extraction import Extractor
+from sgam_demo.models import Episode
+from sgam_demo.store import MemoryStore
 
-
-@dataclass(frozen=True)
-class CheckResult:
-    name: str
-    passed: bool
-    detail: str
-
-
-def build_store(
-    episodes_path: Path,
-    extractor: Extractor = extract_candidate_facts,
-) -> tuple[MemoryStore, list[dict[str, str]]]:
-    episodes = load_episodes(episodes_path)
-    store = MemoryStore.in_memory()
-    store.ingest(episodes, extractor=extractor)
-    raw_episodes = [
-        {
-            "episode_id": episode.episode_id,
-            "tenant_id": episode.tenant_id,
-            "observed_at": episode.observed_at,
-            "text": episode.text,
-        }
-        for episode in episodes
-    ]
-    return store, raw_episodes
+DEADLINE = {"tenant_id": "acme", "subject": "mira", "attribute": "passport_deadline"}
+JON = {"subject": "jon", "attribute": "passport_deadline"}
 
 
 def run_checks(
-    episodes_path: Path,
-    extractor: Extractor = extract_candidate_facts,
-) -> list[CheckResult]:
-    store, _ = build_store(episodes_path, extractor=extractor)
-    return [
-        _check_schema_validation(store),
-        _check_stale_invalidation(store),
-        _check_temporal_lookup(store),
-        _check_provenance_grounding(store),
-        _check_tenant_scope(store),
-        _check_memory_type_filter(store),
+    store: MemoryStore, episodes: list[Episode], extractor: Extractor
+) -> list[tuple[str, bool]]:
+    """Return a sentence and a result for each check. They fit only the sample messages."""
+    checks: list[tuple[str, Callable[[], bool]]] = [
+        (
+            "a fact with confidence 1.4 is rejected and kept with the reason",
+            lambda: [r["source_episode_id"] for r in store.rejected_writes()] == ["e4"],
+        ),
+        (
+            "the new deadline closes the old one",
+            lambda: store.current_fact(**DEADLINE)["value"] == "2026-06-30",
+        ),
+        (
+            "the old deadline is still the answer for June 2",
+            lambda: (
+                store.point_in_time_fact(**DEADLINE, at="2026-06-02T12:00:00Z")["value"]
+                == "2026-07-15"
+            ),
+        ),
+        (
+            "the current deadline names the message that it comes from",
+            lambda: store.current_fact(**DEADLINE)["source_episode_id"] == "e2",
+        ),
+        (
+            "Jon's deadline exists for globex and not for acme",
+            lambda: (
+                store.current_fact(tenant_id="globex", **JON)["value"] == "2026-09-20"
+                and not store.current_facts(tenant_id="acme", subject="jon")
+            ),
+        ),
+        (
+            "a read can ask only for project decisions",
+            lambda: (
+                [
+                    row["value"]
+                    for row in store.current_facts(tenant_id="acme", memory_type="project_decision")
+                ]
+                == ["SQLite"]
+            ),
+        ),
+        (
+            "the messages give the same rows in reverse order",
+            lambda: _rows(episodes, extractor) == _rows(reversed(episodes), extractor),
+        ),
     ]
+    return [(sentence, _passes(check)) for sentence, check in checks]
 
 
-def _check_schema_validation(store: MemoryStore) -> CheckResult:
-    rejected = store.rejected_writes(tenant_id="acme")
-    passed = len(rejected) == 1 and "confidence" in rejected[0]["reason"]
-    return CheckResult(
-        name="schema validation",
-        passed=passed,
-        detail="malformed confidence=1.4 candidate was rejected",
-    )
-
-
-def _check_stale_invalidation(store: MemoryStore) -> CheckResult:
-    active = store.current_fact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="passport_deadline",
-        memory_type="task_state",
-    )
-    passed = active["value"] == "2026-06-30" and active["supersedes"] is not None
-    return CheckResult(
-        name="stale invalidation",
-        passed=passed,
-        detail="new passport deadline supersedes the earlier deadline",
-    )
-
-
-def _check_temporal_lookup(store: MemoryStore) -> CheckResult:
-    earlier = store.point_in_time_fact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="passport_deadline",
-        memory_type="task_state",
-        at="2026-06-02T12:00:00Z",
-    )
-    passed = earlier["value"] == "2026-07-15"
-    return CheckResult(
-        name="temporal lookup",
-        passed=passed,
-        detail="point-in-time query still sees the original value",
-    )
-
-
-def _check_provenance_grounding(store: MemoryStore) -> CheckResult:
-    active = store.current_fact(
-        tenant_id="acme",
-        subject="mira",
-        attribute="passport_deadline",
-        memory_type="task_state",
-    )
-    passed = (
-        active["source_episode_id"] == "e2"
-        and "deadline to 2026-06-30" in active["source_text"]
-    )
-    return CheckResult(
-        name="provenance grounding",
-        passed=passed,
-        detail="current fact cites the episode that changed the value",
-    )
-
-
-def _check_tenant_scope(store: MemoryStore) -> CheckResult:
-    globex = store.current_fact(
-        tenant_id="globex",
-        subject="jon",
-        attribute="passport_deadline",
-        memory_type="task_state",
-    )
+def _passes(check: Callable[[], bool]) -> bool:
     try:
-        store.current_fact(
-            tenant_id="acme",
-            subject="jon",
-            attribute="passport_deadline",
-            memory_type="task_state",
-        )
+        return check()
     except LookupError:
-        no_cross_tenant_match = True
-    else:
-        no_cross_tenant_match = False
-
-    passed = globex["value"] == "2026-09-20" and no_cross_tenant_match
-    return CheckResult(
-        name="tenant scope",
-        passed=passed,
-        detail="Globex state is unavailable from the Acme tenant scope",
-    )
+        return False
 
 
-def _check_memory_type_filter(store: MemoryStore) -> CheckResult:
-    decisions = store.current_facts(tenant_id="acme", memory_type="project_decision")
-    passed = len(decisions) == 1 and decisions[0]["subject"] == "invoice_parser"
-    return CheckResult(
-        name="memory-type filter",
-        passed=passed,
-        detail="structured reads can ask only for project decisions",
-    )
+def _rows(episodes: Iterable[Episode], extractor: Extractor) -> list[tuple[str, ...]]:
+    store = MemoryStore()
+    store.ingest(episodes, extractor)
+    columns = ("tenant_id", "subject", "attribute", "value", "valid_from", "valid_to")
+    return [tuple(row[column] for column in columns) for row in store.history()]
+
+
+def text_search(episodes: list[Episode], tenant_id: str, query: str) -> dict[str, int]:
+    """Count the words of the query in each message, as a simple text memory would."""
+    words = re.findall(r"\w+", query.lower())
+    counts = {
+        episode.episode_id: sum(word in episode.text.lower() for word in words)
+        for episode in episodes
+        if episode.tenant_id == tenant_id
+    }
+    return dict(sorted(counts.items(), key=lambda item: -item[1]))

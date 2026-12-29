@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="570" viewBox="0 0 840 570" role="img" preserveAspectRatio="xMidYMid meet" data-visual-system="byte-diagram-v2" data-theme="light" aria-labelledby="sgam-reads-title sgam-reads-desc" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<title id="sgam-reads-title">The rows answer “now” and “on June 2”. A text search finds both dates.</title><desc id="sgam-reads-desc">Five rows as bars on a time axis from June 1 to June 5 and now. mira.passport_deadline is 2026-07-15 from June 1 to June 3 and 2026-06-30 from June 3 on. Read 1, the deadline now, returns 2026-06-30 from message e2. Read 2, the deadline on June 2, returns 2026-07-15 from message e1. Read 3, the project decisions of acme, returns invoice_parser.local_store = SQLite. Read 4 asks for Jon’s deadline for tenant acme and finds no fact, because the row belongs to globex. A text search for “Mira passport deadline” finds all three words in e1 and in e2 and cannot tell which one is current.</desc>
+<style data-visual-system="byte-diagram-v2">* { animation: none !important; }</style>
+<defs><marker id="sgam-reads-arrow-flow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#17211B"/></marker><marker id="sgam-reads-arrow-fail" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="#F2148E"/></marker></defs>
+<rect width="840" height="570" rx="14" fill="#F7F7F4"/>
+<text x="32" y="48" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="700" fill="#17211B">The rows answer “now” and “on June 2”. A text search finds both dates.</text><text x="32" y="72" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#59645E">The rows of the demo on a time axis. Each number is one read.</text>
+<text x="226" y="104" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="middle">June 1</text>
+<path d="M226 112v236" fill="none" stroke="#D8DDD9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="318" y="104" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="middle">June 2</text>
+<path d="M318 112v236" fill="none" stroke="#D8DDD9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="410" y="104" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="middle">June 3</text>
+<path d="M410 112v236" fill="none" stroke="#D8DDD9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="502" y="104" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="middle">June 4</text>
+<path d="M502 112v236" fill="none" stroke="#D8DDD9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="594" y="104" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="middle">June 5</text>
+<path d="M594 112v236" fill="none" stroke="#D8DDD9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="706" y="104" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="600" fill="#17211B" text-anchor="middle">now</text>
+<path d="M706 112V348" fill="none" stroke="#17211B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="32" y="132" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E">tenant acme</text>
+<text x="32" y="158" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">mira.passport_deadline</text>
+<rect x="226" y="140" width="181" height="26" rx="4" fill="#F2F2F5" stroke="#59645E" stroke-width="1"/>
+<text x="234" y="158" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#59645E">2026-07-15</text>
+<path d="M410 140H738l12 13l-12 13H410Z" fill="#FFFFFF" stroke="#0B6B45" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="418" y="158" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0B6B45">2026-06-30</text>
+<text x="32" y="200" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">mira.answer_style</text>
+<path d="M226 182H738l12 13l-12 13H226Z" fill="#FFFFFF" stroke="#0B6B45" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="234" y="200" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0B6B45">concise</text>
+<text x="32" y="242" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">invoice_parser.local_store</text>
+<path d="M502 224H738l12 13l-12 13H502Z" fill="#FFFFFF" stroke="#0B6B45" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="510" y="242" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0B6B45">SQLite</text>
+<path d="M32 268h776" fill="none" stroke="#D8DDD9" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="32" y="290" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E">tenant globex</text>
+<text x="32" y="316" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#17211B">jon.passport_deadline</text>
+<path d="M594 298H738l12 13l-12 13H594Z" fill="#FFFFFF" stroke="#0B6B45" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="602" y="316" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0B6B45">2026-09-20</text>
+<circle cx="377.79999999999995" cy="153" r="11" fill="#17211B"/><text x="377.79999999999995" y="157.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#F7F7F4" text-anchor="middle">2</text>
+<circle cx="706" cy="153" r="11" fill="#17211B"/><text x="706" y="157.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#F7F7F4" text-anchor="middle">1</text>
+<circle cx="706" cy="237" r="11" fill="#17211B"/><text x="706" y="241.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#F7F7F4" text-anchor="middle">3</text>
+<circle cx="706" cy="311" r="11" fill="#17211B"/><text x="706" y="315.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#F7F7F4" text-anchor="middle">4</text>
+<circle cx="43" cy="384" r="11" fill="#17211B"/><text x="43" y="388.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#F7F7F4" text-anchor="middle">1</text>
+<text x="66" y="388" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#17211B">Mira’s deadline now</text>
+<text x="470" y="388" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#17211B">2026-06-30</text>
+<text x="808" y="388" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="end">from message e2</text>
+<circle cx="43" cy="414" r="11" fill="#17211B"/><text x="43" y="418.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#F7F7F4" text-anchor="middle">2</text>
+<text x="66" y="418" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#17211B">Mira’s deadline on June 2</text>
+<text x="470" y="418" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#17211B">2026-07-15</text>
+<text x="808" y="418" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="end">from message e1</text>
+<circle cx="43" cy="444" r="11" fill="#17211B"/><text x="43" y="448.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#F7F7F4" text-anchor="middle">3</text>
+<text x="66" y="448" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#17211B">the project decisions of acme</text>
+<text x="470" y="448" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#17211B">invoice_parser.local_store = SQLite</text>
+<text x="808" y="448" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="end">e3</text>
+<circle cx="43" cy="474" r="11" fill="#17211B"/><text x="43" y="478.5" font-family="IBM Plex Mono, ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" fill="#F7F7F4" text-anchor="middle">4</text>
+<text x="66" y="478" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#17211B">Jon’s deadline, asked for tenant acme</text>
+<text x="470" y="478" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#17211B">no fact</text>
+<text x="808" y="478" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="end">the row belongs to globex</text>
+<rect x="32" y="500" width="776" height="44" rx="8" fill="#FDECF5" stroke="#F2148E" stroke-width="2"/>
+<text x="48" y="527" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="400" fill="#17211B">text search for “Mira passport deadline”</text>
+<text x="470" y="527" font-family="Space Grotesk, IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="600" fill="#C50E72">e1 and e2</text>
+<text x="792" y="527" font-family="IBM Plex Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="400" fill="#59645E" text-anchor="end">3 of 3 words in each</text>
+</svg>

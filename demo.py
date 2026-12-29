@@ -1,12 +1,6 @@
-"""Article-compatible entrypoint for the SGAM demo."""
-
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+"""Run the demo: `uv run --locked demo.py`."""
 
 from sgam_demo.cli import main
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
